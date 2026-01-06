@@ -3,9 +3,12 @@ import React, { useEffect, useState } from "react";
 import withAuth from "../../../components/withAuth";
 import { useAuth } from "../../../context/AuthContext";
 import { db } from "../../../../firebase/firebaseConfig";
-import { doc, getDoc, collection, getDocs } from "firebase/firestore";
+import { doc, getDoc, collection, getDocs, query, limit, startAfter, orderBy } from "firebase/firestore";
 import { inventoryService, Item } from "../../../services/inventoryService";
 import { useParams } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+const ITEMS_PER_PAGE = 10;
 
 function GodownDetail() {
     const { id } = useParams() as { id: string };
@@ -13,6 +16,11 @@ function GodownDetail() {
     const [godownName, setGodownName] = useState("");
     const [items, setItems] = useState<Item[]>([]);
     const [loading, setLoading] = useState(true);
+
+    // Pagination State
+    const [page, setPage] = useState(1);
+    const [cursors, setCursors] = useState<any[]>([null]);
+    const [hasMore, setHasMore] = useState(true);
 
     // Modal States
     const [showAddModal, setShowAddModal] = useState(false);
@@ -31,12 +39,17 @@ function GodownDetail() {
     useEffect(() => {
         if (id) {
             fetchGodownDetails();
-            fetchItems();
             if (role === 'admin' || role === 'manager') {
                 fetchAllGodowns(); // For transfer dropdown
             }
         }
     }, [id, role]);
+
+    useEffect(() => {
+        if (id) {
+            fetchItems();
+        }
+    }, [id, page]);
 
     const fetchGodownDetails = async () => {
         const docRef = doc(db, "godowns", id);
@@ -47,10 +60,41 @@ function GodownDetail() {
     };
 
     const fetchItems = async () => {
-        const querySnapshot = await getDocs(collection(db, `godowns/${id}/items`));
-        const itemsData = querySnapshot.docs.map(doc => doc.data() as Item);
-        setItems(itemsData);
-        setLoading(false);
+        setLoading(true);
+        try {
+            const startDoc = cursors[page - 1];
+            let q = query(
+                collection(db, `godowns/${id}/items`),
+                orderBy("name"), // Assuming we want to sort by name
+                limit(ITEMS_PER_PAGE)
+            );
+
+            if (startDoc) {
+                q = query(
+                    collection(db, `godowns/${id}/items`),
+                    orderBy("name"),
+                    startAfter(startDoc),
+                    limit(ITEMS_PER_PAGE)
+                );
+            }
+
+            const querySnapshot = await getDocs(q);
+            const itemsData = querySnapshot.docs.map(doc => doc.data() as Item);
+
+            setItems(itemsData);
+            setHasMore(querySnapshot.docs.length === ITEMS_PER_PAGE);
+
+            if (querySnapshot.docs.length > 0) {
+                const lastVisible = querySnapshot.docs[querySnapshot.docs.length - 1];
+                if (cursors.length <= page) {
+                    setCursors([...cursors, lastVisible]);
+                }
+            }
+        } catch (error) {
+            console.error("Error fetching items:", error);
+        } finally {
+            setLoading(false);
+        }
     };
 
     const fetchAllGodowns = async () => {
@@ -69,6 +113,9 @@ function GodownDetail() {
             await inventoryService.addItem(id, newItem as Item, user.uid, user.email);
             setNewItem({ sku: "", name: "", quantity: 0, category: "", price: 0 });
             setShowAddModal(false);
+            // Reset pagination to first page to see new item or just re-fetch
+            setPage(1);
+            setCursors([null]);
             fetchItems();
         } catch (error) {
             alert("Failed to add item: " + error);
@@ -134,7 +181,7 @@ function GodownDetail() {
         }
     };
 
-    if (loading) return <div>Loading...</div>;
+    if (loading && page === 1 && items.length === 0) return <div className="p-8">Loading...</div>;
 
     return (
         <div className="min-h-screen bg-gray-100 p-8">
@@ -151,7 +198,7 @@ function GodownDetail() {
                     )}
                 </div>
 
-                <div className="bg-white rounded-lg shadow overflow-hidden">
+                <div className="bg-white rounded-lg shadow overflow-hidden mb-6">
                     <table className="min-w-full divide-y divide-gray-200">
                         <thead className="bg-gray-50">
                             <tr>
@@ -205,6 +252,27 @@ function GodownDetail() {
                             ))}
                         </tbody>
                     </table>
+                </div>
+
+                {/* Pagination Controls */}
+                <div className="flex justify-between items-center bg-gray-50 p-4 rounded-lg shadow-sm border border-gray-200">
+                    <button
+                        onClick={() => setPage(p => Math.max(1, p - 1))}
+                        disabled={page === 1 || loading}
+                        className={`flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium bg-white hover:bg-gray-50 ${page === 1 || loading ? 'opacity-50 cursor-not-allowed' : 'text-gray-700'}`}
+                    >
+                        <ChevronLeft size={16} className="mr-1" /> Previous
+                    </button>
+                    <span className="text-sm text-gray-600">
+                        Page {page}
+                    </span>
+                    <button
+                        onClick={() => setPage(p => p + 1)}
+                        disabled={!hasMore || loading}
+                        className={`flex items-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium bg-white hover:bg-gray-50 ${!hasMore || loading ? 'opacity-50 cursor-not-allowed' : 'text-gray-700'}`}
+                    >
+                        Next <ChevronRight size={16} className="ml-1" />
+                    </button>
                 </div>
 
                 {/* Add Item Modal */}

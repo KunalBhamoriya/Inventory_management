@@ -30,6 +30,7 @@ export interface TransactionRecord {
     userId: string;
     userEmail: string;
     timestamp?: any;
+    category?: string;
 }
 
 export const inventoryService = {
@@ -61,6 +62,7 @@ export const inventoryService = {
                     reason: 'Initial Stock / Purchase',
                     userId,
                     userEmail,
+                    category: item.category,
                     timestamp: serverTimestamp()
                 });
             });
@@ -155,6 +157,7 @@ export const inventoryService = {
                     reason,
                     userId,
                     userEmail,
+                    category: sourceData.category,
                     timestamp: serverTimestamp()
                 });
             });

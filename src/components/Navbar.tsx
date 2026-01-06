@@ -30,7 +30,14 @@ export default function Navbar() {
                                 Inventory App
                             </Link>
                         </div>
-                        
+                        <div className="hidden md:flex md:items-center md:ml-6 space-x-4">
+                            <Link href="/dashboard" className="text-gray-600 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium">
+                                Dashboard
+                            </Link>
+                            <Link href="/godowns" className="text-gray-600 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium">
+                                Godowns
+                            </Link>
+                        </div>
                     </div>
                     <div className="flex items-center">
                         <div className="hidden md:flex md:flex-col md:items-end md:mr-4">
