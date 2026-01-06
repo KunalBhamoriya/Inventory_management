@@ -1,0 +1,366 @@
+"use client";
+import React, { useEffect, useState } from "react";
+import withAuth from "../../../components/withAuth";
+import { useAuth } from "../../../context/AuthContext";
+import { db } from "../../../../firebase/firebaseConfig";
+import { doc, getDoc, collection, getDocs } from "firebase/firestore";
+import { inventoryService, Item } from "../../../services/inventoryService";
+import { useParams } from "next/navigation";
+
+function GodownDetail() {
+    const { id } = useParams() as { id: string };
+    const { user, role } = useAuth();
+    const [godownName, setGodownName] = useState("");
+    const [items, setItems] = useState<Item[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    // Modal States
+    const [showAddModal, setShowAddModal] = useState(false);
+    const [newItem, setNewItem] = useState<Partial<Item>>({ sku: "", name: "", quantity: 0, category: "", price: 0 });
+
+    const [showTransferModal, setShowTransferModal] = useState(false);
+    const [transferData, setTransferData] = useState({ toGodownId: "", quantity: 0, reason: "" });
+    const [selectedItemForTransfer, setSelectedItemForTransfer] = useState<Item | null>(null);
+
+    const [allGodowns, setAllGodowns] = useState<{ id: string, name: string }[]>([]);
+
+    // Edit Modal States
+    const [showEditModal, setShowEditModal] = useState(false);
+    const [editingItem, setEditingItem] = useState<Item | null>(null);
+
+    useEffect(() => {
+        if (id) {
+            fetchGodownDetails();
+            fetchItems();
+            if (role === 'admin' || role === 'manager') {
+                fetchAllGodowns(); // For transfer dropdown
+            }
+        }
+    }, [id, role]);
+
+    const fetchGodownDetails = async () => {
+        const docRef = doc(db, "godowns", id);
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) {
+            setGodownName(docSnap.data().name);
+        }
+    };
+
+    const fetchItems = async () => {
+        const querySnapshot = await getDocs(collection(db, `godowns/${id}/items`));
+        const itemsData = querySnapshot.docs.map(doc => doc.data() as Item);
+        setItems(itemsData);
+        setLoading(false);
+    };
+
+    const fetchAllGodowns = async () => {
+        const querySnapshot = await getDocs(collection(db, "godowns"));
+        const godowns = querySnapshot.docs
+            .map(doc => ({ id: doc.id, name: doc.data().name }))
+            .filter(g => g.id !== id); // Exclude current godown
+        setAllGodowns(godowns);
+    };
+
+    const handleAddItem = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!newItem.sku || !newItem.name || !user?.email) return;
+
+        try {
+            await inventoryService.addItem(id, newItem as Item, user.uid, user.email);
+            setNewItem({ sku: "", name: "", quantity: 0, category: "", price: 0 });
+            setShowAddModal(false);
+            fetchItems();
+        } catch (error) {
+            alert("Failed to add item: " + error);
+        }
+    };
+
+    const handleTransfer = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedItemForTransfer || !transferData.toGodownId || !user?.email) return;
+
+        try {
+            await inventoryService.transferItem(
+                id,
+                transferData.toGodownId,
+                selectedItemForTransfer.sku,
+                Number(transferData.quantity),
+                transferData.reason,
+                user.uid,
+                user.email
+            );
+            setShowTransferModal(false);
+            setTransferData({ toGodownId: "", quantity: 0, reason: "" });
+            fetchItems();
+        } catch (error) {
+            alert("Transfer failed: " + error);
+        }
+    };
+
+    const handleEditItem = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingItem || !user?.email) return;
+
+        try {
+            await inventoryService.updateItem(
+                id,
+                editingItem.sku,
+                {
+                    name: editingItem.name,
+                    category: editingItem.category,
+                    price: Number(editingItem.price),
+                    quantity: Number(editingItem.quantity)
+                },
+                user.uid,
+                user.email
+            );
+            setShowEditModal(false);
+            setEditingItem(null);
+            fetchItems();
+        } catch (error) {
+            alert("Failed to update item: " + error);
+        }
+    };
+
+    const handleDelete = async (sku: string) => {
+        if (!user?.email) return;
+        if (confirm("Are you sure you want to delete this item? This action cannot be undone.")) {
+            try {
+                await inventoryService.deleteItem(id, sku, user.uid, user.email);
+                fetchItems();
+            } catch (error) {
+                alert("Failed to delete item: " + error);
+            }
+        }
+    };
+
+    if (loading) return <div>Loading...</div>;
+
+    return (
+        <div className="min-h-screen bg-gray-100 p-8">
+            <div className="max-w-7xl mx-auto">
+                <div className="flex justify-between items-center mb-8">
+                    <h1 className="text-3xl font-bold text-gray-800">{godownName} Inventory</h1>
+                    {(role === 'admin' || role === 'manager') && (
+                        <button
+                            onClick={() => setShowAddModal(true)}
+                            className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition"
+                        >
+                            Add Item
+                        </button>
+                    )}
+                </div>
+
+                <div className="bg-white rounded-lg shadow overflow-hidden">
+                    <table className="min-w-full divide-y divide-gray-200">
+                        <thead className="bg-gray-50">
+                            <tr>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                                {(role === 'admin' || role === 'manager') && (
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                )}
+                            </tr>
+                        </thead>
+                        <tbody className="bg-white divide-y divide-gray-200">
+                            {items.map((item) => (
+                                <tr key={item.sku}>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{item.sku}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{item.name}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{item.category}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{item.price}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800 font-bold">{item.quantity}</td>
+                                    {(role === 'admin' || role === 'manager') && (
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                            <button
+                                                onClick={() => {
+                                                    setEditingItem(item);
+                                                    setShowEditModal(true);
+                                                }}
+                                                className="text-blue-600 hover:text-blue-900 mr-4"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                onClick={() => {
+                                                    setSelectedItemForTransfer(item);
+                                                    setShowTransferModal(true);
+                                                }}
+                                                className="text-indigo-600 hover:text-indigo-900 mr-4"
+                                            >
+                                                Transfer
+                                            </button>
+                                            <button
+                                                onClick={() => handleDelete(item.sku)}
+                                                className="text-red-600 hover:text-red-900"
+                                            >
+                                                Delete
+                                            </button>
+                                        </td>
+                                    )}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
+                {/* Add Item Modal */}
+                {showAddModal && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-lg p-8 w-full max-w-md">
+                            <h2 className="text-2xl font-bold mb-4">Add Inventory Item</h2>
+                            <form onSubmit={handleAddItem}>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="mb-4">
+                                        <label className="block text-gray-700 mb-2">SKU</label>
+                                        <input type="text" value={newItem.sku} onChange={e => setNewItem({ ...newItem, sku: e.target.value })} className="w-full px-3 py-2 border rounded text-black" required />
+                                    </div>
+                                    <div className="mb-4">
+                                        <label className="block text-gray-700 mb-2">Name</label>
+                                        <input type="text" value={newItem.name} onChange={e => setNewItem({ ...newItem, name: e.target.value })} className="w-full px-3 py-2 border rounded text-black" required />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="mb-4">
+                                        <label className="block text-gray-700 mb-2">Quantity</label>
+                                        <input type="number" value={newItem.quantity} onChange={e => setNewItem({ ...newItem, quantity: Number(e.target.value) })} className="w-full px-3 py-2 border rounded text-black" required />
+                                    </div>
+                                    <div className="mb-4">
+                                        <label className="block text-gray-700 mb-2">Price</label>
+                                        <input type="number" value={newItem.price} onChange={e => setNewItem({ ...newItem, price: Number(e.target.value) })} className="w-full px-3 py-2 border rounded text-black" required />
+                                    </div>
+                                </div>
+                                <div className="mb-4">
+                                    <label className="block text-gray-700 mb-2">Category</label>
+                                    <input type="text" value={newItem.category} onChange={e => setNewItem({ ...newItem, category: e.target.value })} className="w-full px-3 py-2 border rounded text-black" />
+                                </div>
+
+                                <div className="flex justify-end gap-2 mt-4">
+                                    <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 text-gray-600">Cancel</button>
+                                    <button type="submit" className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700">Add Item</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
+
+                {/* Transfer Modal */}
+                {showTransferModal && selectedItemForTransfer && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-lg p-8 w-full max-w-md">
+                            <h2 className="text-2xl font-bold mb-2">Transfer Stock</h2>
+                            <p className="mb-4 text-gray-600">Transferring: <strong>{selectedItemForTransfer.name}</strong> ({selectedItemForTransfer.sku})</p>
+
+                            <form onSubmit={handleTransfer}>
+                                <div className="mb-4">
+                                    <label className="block text-gray-700 mb-2">To Godown</label>
+                                    <select
+                                        value={transferData.toGodownId}
+                                        onChange={e => setTransferData({ ...transferData, toGodownId: e.target.value })}
+                                        className="w-full px-3 py-2 border rounded text-black"
+                                        required
+                                    >
+                                        <option value="">Select Godown</option>
+                                        {allGodowns.map(g => (
+                                            <option key={g.id} value={g.id}>{g.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="mb-4">
+                                    <label className="block text-gray-700 mb-2">Quantity (Max: {selectedItemForTransfer.quantity})</label>
+                                    <input
+                                        type="number"
+                                        max={selectedItemForTransfer.quantity}
+                                        min={1}
+                                        value={transferData.quantity}
+                                        onChange={e => setTransferData({ ...transferData, quantity: Number(e.target.value) })}
+                                        className="w-full px-3 py-2 border rounded text-black"
+                                        required
+                                    />
+                                </div>
+                                <div className="mb-4">
+                                    <label className="block text-gray-700 mb-2">Reason</label>
+                                    <input
+                                        type="text"
+                                        value={transferData.reason}
+                                        onChange={e => setTransferData({ ...transferData, reason: e.target.value })}
+                                        className="w-full px-3 py-2 border rounded text-black"
+                                        placeholder="e.g. Stock balancing"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="flex justify-end gap-2 mt-4">
+                                    <button type="button" onClick={() => setShowTransferModal(false)} className="px-4 py-2 text-gray-600">Cancel</button>
+                                    <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700">Transfer</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
+
+                {/* Edit Modal */}
+                {showEditModal && editingItem && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-lg p-8 w-full max-w-md">
+                            <h2 className="text-2xl font-bold mb-4">Edit Item</h2>
+                            <form onSubmit={handleEditItem}>
+                                <div className="mb-4">
+                                    <label className="block text-gray-700 mb-2">Name</label>
+                                    <input
+                                        type="text"
+                                        value={editingItem.name}
+                                        onChange={e => setEditingItem({ ...editingItem, name: e.target.value })}
+                                        className="w-full px-3 py-2 border rounded text-black"
+                                        required
+                                    />
+                                </div>
+                                <div className="mb-4">
+                                    <label className="block text-gray-700 mb-2">Category</label>
+                                    <input
+                                        type="text"
+                                        value={editingItem.category}
+                                        onChange={e => setEditingItem({ ...editingItem, category: e.target.value })}
+                                        className="w-full px-3 py-2 border rounded text-black"
+                                    />
+                                </div>
+                                <div className="mb-4">
+                                    <label className="block text-gray-700 mb-2">Price</label>
+                                    <input
+                                        type="number"
+                                        value={editingItem.price}
+                                        onChange={e => setEditingItem({ ...editingItem, price: Number(e.target.value) })}
+                                        className="w-full px-3 py-2 border rounded text-black"
+                                        required
+                                    />
+                                </div>
+                                {/* Optional: Allow quantity edit here or force transaction? keeping it editable for corrections */}
+                                <div className="mb-4">
+                                    <label className="block text-gray-700 mb-2">Quantity</label>
+                                    <input
+                                        type="number"
+                                        value={editingItem.quantity}
+                                        onChange={e => setEditingItem({ ...editingItem, quantity: Number(e.target.value) })}
+                                        className="w-full px-3 py-2 border rounded text-black"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="flex justify-end gap-2 mt-4">
+                                    <button type="button" onClick={() => setShowEditModal(false)} className="px-4 py-2 text-gray-600">Cancel</button>
+                                    <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Save Changes</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
+
+            </div>
+        </div>
+    );
+}
+
+export default withAuth(GodownDetail);
