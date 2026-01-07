@@ -48,7 +48,10 @@ export const inventoryService = {
                     newQuantity += currentData.quantity; // Add to existing quantity
                     transaction.update(itemRef, { quantity: newQuantity });
                 } else {
-                    transaction.set(itemRef, item);
+                    transaction.set(itemRef, {
+                        ...item,
+                        nameLowerCase: item.name.toLowerCase()
+                    });
                 }
 
                 // Log transaction
@@ -141,7 +144,8 @@ export const inventoryService = {
                     // If item doesn't exist in dest, create it with same details but new quantity
                     transaction.set(destItemRef, {
                         ...sourceData,
-                        quantity: quantity
+                        quantity: quantity,
+                        nameLowerCase: sourceData.name.toLowerCase()
                     });
                 }
 
@@ -177,7 +181,11 @@ export const inventoryService = {
                 const itemDoc = await transaction.get(itemRef);
 
                 if (itemDoc.exists()) {
-                    transaction.update(itemRef, updates);
+                    const updatePayload: any = { ...updates };
+                    if (updates.name) {
+                        updatePayload.nameLowerCase = updates.name.toLowerCase();
+                    }
+                    transaction.update(itemRef, updatePayload);
 
                     // Log transaction
                     const transactionRef = doc(collection(db, "transactions"));

@@ -57,11 +57,12 @@ function StocksPage() {
             const startDoc = cursors[page - 1]; // For page 1, index 0 -> null
 
             if (isSearch && queryText.trim()) {
-                // Search Logic
+                // Search Logic (Case Insensitive)
+                const searchLower = queryText.toLowerCase();
                 q = query(
                     itemsCollectionGroup,
-                    where('name', '>=', queryText),
-                    where('name', '<=', queryText + '\uf8ff'),
+                    where('nameLowerCase', '>=', searchLower),
+                    where('nameLowerCase', '<=', searchLower + '\uf8ff'),
                     limit(PAGE_SIZE)
                 );
             } else {

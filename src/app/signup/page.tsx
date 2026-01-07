@@ -9,7 +9,7 @@ import Link from "next/link";
 export default function SignupPage() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [role, setRole] = useState("viewer");
+    const [role] = useState("viewer");
     const [error, setError] = useState("");
     const router = useRouter();
 
@@ -57,18 +57,7 @@ export default function SignupPage() {
                             required
                         />
                     </div>
-                    <div>
-                        <label className="block text-gray-700">Role</label>
-                        <select
-                            value={role}
-                            onChange={(e) => setRole(e.target.value)}
-                            className="w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-black"
-                        >
-                            <option value="viewer">Viewer</option>
-                            <option value="manager">Manager</option>
-                            <option value="admin">Admin</option>
-                        </select>
-                    </div>
+                    {/* Role selection removed, defaulting to 'viewer' */}
                     <button
                         type="submit"
                         className="w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 transition duration-300"

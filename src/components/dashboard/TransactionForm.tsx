@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { inventoryService, Item } from "../../services/inventoryService";
-import { collection, getDocs, query, where, getDoc, doc } from "firebase/firestore";
+import { collection, getDocs, query, where, getDoc, doc, collectionGroup, limit } from "firebase/firestore";
 import { db } from "../../../firebase/firebaseConfig";
 import { ArrowRightLeft, Download, Upload, Search } from "lucide-react";
 
@@ -16,6 +16,8 @@ interface Product {
     sku: string;
     name: string;
     quantity: number;
+    price?: number;
+    category?: string;
 }
 
 export default function TransactionForm({ godowns, onTransactionComplete }: { godowns: Godown[], onTransactionComplete: () => void }) {
@@ -81,6 +83,18 @@ export default function TransactionForm({ godowns, onTransactionComplete }: { go
         }
     }, [productSearch, availableProducts]);
 
+    useEffect(() => {
+        // Auto-populate when manually typing SKU in INPUT mode
+        if (mode === 'INPUT' && sku) {
+            const match = availableProducts.find(p => p.sku.toLowerCase() === sku.toLowerCase());
+            if (match) {
+                setProductSearch(match.name);
+                if (match.price !== undefined) setPrice(match.price.toString());
+                if (match.category) setCategory(match.category);
+            }
+        }
+    }, [sku, mode, availableProducts]);
+
     const fetchGodownProducts = async (godownId: string) => {
         try {
             const q = query(collection(db, `godowns/${godownId}/items`));
@@ -90,7 +104,9 @@ export default function TransactionForm({ godowns, onTransactionComplete }: { go
                 return {
                     sku: data.sku,
                     name: data.name,
-                    quantity: data.quantity
+                    quantity: data.quantity,
+                    price: data.price,
+                    category: data.category
                 } as Product;
             });
             setAvailableProducts(products);
@@ -103,6 +119,10 @@ export default function TransactionForm({ godowns, onTransactionComplete }: { go
     const handleProductSelect = (product: Product) => {
         setSku(product.sku);
         setProductSearch(product.name);
+        if (mode === 'INPUT') {
+            if (product.price !== undefined) setPrice(product.price.toString());
+            if (product.category) setCategory(product.category);
+        }
         setShowSuggestions(false);
     };
 
@@ -136,6 +156,20 @@ export default function TransactionForm({ godowns, onTransactionComplete }: { go
                 setSuccess("Transfer successful");
             } else if (mode === 'INPUT') {
                 if (!fromGodown) throw new Error("Select target godown");
+
+                // Check for Global SKU Consistency
+                // Ensure this SKU isn't already used for a different product name
+                const skuQuery = query(collectionGroup(db, 'items'), where('sku', '==', finalSku), limit(1));
+                const skuSnapshot = await getDocs(skuQuery);
+
+                if (!skuSnapshot.empty) {
+                    const existingItem = skuSnapshot.docs[0].data() as Item;
+                    const existingName = existingItem.name;
+                    // Case-insensitive comparison
+                    if (existingName.toLowerCase() !== productSearch.toLowerCase()) {
+                        throw new Error(`SKU "${finalSku}" is already assigned to product "${existingName}". Please use the correct name or a different SKU.`);
+                    }
+                }
 
                 await inventoryService.addItem(
                     fromGodown,
@@ -171,7 +205,20 @@ export default function TransactionForm({ godowns, onTransactionComplete }: { go
             onTransactionComplete();
             fetchGodownProducts(fromGodown);
         } catch (err: any) {
-            setError(err.message || "Transaction failed");
+            console.error("Transaction Error:", err);
+
+            // Handle Firestore Index Error (hide link from UI)
+            if (err.code === 'failed-precondition') {
+                setError("System Configuration Error: Missing Search Index. (See console for details)");
+            }
+            // Handle String Errors (from service)
+            else if (typeof err === 'string') {
+                setError(err);
+            }
+            // Handle Standard Errors
+            else {
+                setError(err.message || "Transaction failed");
+            }
         } finally {
             setLoading(false);
         }

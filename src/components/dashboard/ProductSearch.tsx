@@ -39,11 +39,12 @@ export default function ProductSearch() {
         try {
             // Firestore text search is limited (prefix only).
             // 'items' collection group index required.
-            // Query: name >= query, name <= query + zzz
+            // Query: nameLowerCase >= query, nameLowerCase <= query + zzz
+            const searchLower = queryText.toLowerCase();
             const q = query(
                 collectionGroup(db, 'items'),
-                where('name', '>=', queryText),
-                where('name', '<=', queryText + '\uf8ff'),
+                where('nameLowerCase', '>=', searchLower),
+                where('nameLowerCase', '<=', searchLower + '\uf8ff'),
                 limit(10)
             );
 
