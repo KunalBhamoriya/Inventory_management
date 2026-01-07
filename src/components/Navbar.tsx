@@ -34,6 +34,9 @@ export default function Navbar() {
                             <Link href="/dashboard" className="text-gray-600 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium">
                                 Dashboard
                             </Link>
+                            <Link href="/stocks" className="text-gray-600 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium">
+                                Stocks
+                            </Link>
                             <Link href="/godowns" className="text-gray-600 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium">
                                 Godowns
                             </Link>
@@ -57,6 +60,7 @@ export default function Navbar() {
             <div className="sm:hidden border-t border-gray-200">
                 <div className="flex justify-around py-2">
                     <Link href="/dashboard" className="text-gray-600 hover:text-gray-900 px-3 py-2 text-sm font-medium">Dashboard</Link>
+                    <Link href="/stocks" className="text-gray-600 hover:text-gray-900 px-3 py-2 text-sm font-medium">Stocks</Link>
                     <Link href="/transactions" className="text-gray-600 hover:text-gray-900 px-3 py-2 text-sm font-medium">Transactions</Link>
                 </div>
             </div>

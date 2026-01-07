@@ -350,14 +350,14 @@ function GodownDetail() {
                                     />
                                 </div>
                                 <div className="mb-4">
-                                    <label className="block text-gray-700 mb-2">Reason</label>
+                                    <label className="block text-gray-700 mb-2">Reason (optional)</label>
                                     <input
                                         type="text"
                                         value={transferData.reason}
                                         onChange={e => setTransferData({ ...transferData, reason: e.target.value })}
                                         className="w-full px-3 py-2 border rounded text-black"
                                         placeholder="e.g. Stock balancing"
-                                        required
+                                        
                                     />
                                 </div>
 

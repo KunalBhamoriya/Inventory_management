@@ -19,7 +19,13 @@ interface Product {
 }
 
 export default function TransactionForm({ godowns, onTransactionComplete }: { godowns: Godown[], onTransactionComplete: () => void }) {
-    const { user } = useAuth();
+    const { user, role } = useAuth();
+
+    // If user is a viewer, they should not see this form
+    if (role === 'viewer') {
+        return null;
+    }
+
     const [mode, setMode] = useState<'TRANSFER' | 'INPUT' | 'SELL'>('TRANSFER');
     const [primaryGodown, setPrimaryGodown] = useState<string>("");
 
